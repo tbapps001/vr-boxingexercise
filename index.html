@@ -1,0 +1,1550 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>VR 스포츠 과학 연구소 (VR Sports Science Lab) · 복싱 생체역학 & 센서 분석</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background-color: #050914;
+      font-family: -apple-system, BlinkMacSystemFont, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Segoe UI', sans-serif;
+      color: #f1f5f9;
+      touch-action: none;
+    }
+    .font-mono-num {
+      font-variant-numeric: tabular-nums;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    #canvas-wrap { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; }
+    canvas { display: block; width: 100%; height: 100%; }
+    .lab-glass {
+      background: rgba(8, 15, 29, 0.84);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.72);
+    }
+    .slim-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+    .slim-scroll::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.5); border-radius: 999px; }
+  </style>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+
+  <!-- Top Navigation & Mode Selector -->
+  <header class="fixed top-0 left-0 right-0 z-20 p-2 sm:p-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- Left: Lab Badge & 3 Experience Modes -->
+    <div class="flex flex-wrap items-center gap-1.5 pointer-events-auto">
+      <div class="lab-glass rounded-2xl px-3 py-1.5 flex items-center gap-2 text-xs font-extrabold">
+        <span class="px-1.5 py-0.5 rounded bg-sky-500 text-slate-950 text-[10px]">SPORTS LAB</span>
+        <span class="text-sky-300">🥊 VR 스포츠 과학 연구소</span>
+      </div>
+
+      <div class="lab-glass rounded-2xl p-1 flex flex-wrap items-center gap-1 text-[11px] font-extrabold">
+        <button id="mode-btn-reaction" type="button" class="px-2.5 py-1 rounded-xl bg-sky-500 text-slate-950 transition cursor-pointer">
+          ⚡ 반응속도·정확도 (10회)
+        </button>
+        <button id="mode-btn-rush" type="button" class="px-2.5 py-1 rounded-xl bg-slate-900/90 text-rose-200 hover:bg-slate-800 transition cursor-pointer">
+          🔥 제한시간 연타 (15s/30s)
+        </button>
+        <button id="mode-btn-综合" type="button" class="px-2.5 py-1 rounded-xl bg-slate-900/90 text-emerald-200 hover:bg-slate-800 transition cursor-pointer">
+          🔬 종합 정밀 분석 (30s)
+        </button>
+      </div>
+    </div>
+
+    <!-- Right: Bag Height, Haptic Test, Sound, Science Guide & Quest 3 VR -->
+    <div class="flex flex-wrap items-center gap-1.5 pointer-events-auto">
+      <button id="btn-bag-height" type="button" class="lab-glass hover:border-amber-400 active:scale-95 transition rounded-xl px-2.5 py-1.5 text-xs font-extrabold text-amber-200 cursor-pointer">
+        ↕️ 높이: 서서 체험
+      </button>
+      <button id="btn-haptic-test" type="button" class="lab-glass hover:border-rose-400 active:scale-95 transition rounded-xl px-2.5 py-1.5 text-xs font-extrabold text-rose-200 cursor-pointer">
+        📳 진동 테스트
+      </button>
+      <button id="btn-sound" type="button" title="효과음 켜기/끄기" class="lab-glass hover:border-sky-400 active:scale-95 transition rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-200 cursor-pointer">
+        🔊
+      </button>
+      <button id="btn-guide" type="button" class="lab-glass hover:border-sky-400 active:scale-95 transition rounded-xl px-2.5 py-1.5 text-xs font-bold text-cyan-300 cursor-pointer">
+        📘 과학·센서 원리
+      </button>
+      <button id="btn-vr" type="button" class="rounded-xl px-3 py-1.5 text-xs font-extrabold text-slate-950 bg-gradient-to-r from-sky-400 via-cyan-300 to-emerald-300 hover:brightness-110 active:scale-95 transition shadow-lg shadow-sky-500/30 flex items-center gap-1 cursor-pointer">
+        <span>🥽</span>
+        <span id="lbl-vr">VR 입장 (Quest 3)</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Center Status Prompt Banner -->
+  <div id="center-banner" class="fixed top-24 sm:top-20 left-1/2 -translate-x-1/2 z-20 pointer-events-none text-center">
+    <div id="banner-box" class="lab-glass rounded-2xl px-5 py-2 border-2 border-sky-400/60 shadow-2xl">
+      <div id="banner-main" class="text-base sm:text-xl font-black text-white">⚡ 모드 1: 반응속도 & 정확도 측정 준비</div>
+      <div id="banner-sub" class="text-[11px] sm:text-xs text-sky-200 mt-0.5">[실험 시작] 버튼을 누르면 무작위 시간 후 샌드백에 왼손(파랑)/오른손(빨강) 과녁이 점등됩니다!</div>
+    </div>
+  </div>
+
+  <!-- Left Collapsible Panel: Live 6DoF Sensor & Biomechanical Telemetry -->
+  <aside class="fixed top-24 sm:top-16 left-2 sm:left-3 z-20 w-[270px] sm:w-[300px] lab-glass rounded-2xl p-3 pointer-events-auto">
+    <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-sky-400/30">
+      <div class="flex items-center gap-1.5">
+        <span class="text-sm">📡</span>
+        <h2 class="text-xs sm:text-sm font-extrabold text-sky-200">실시간 6DoF 센서 & 생체역학 계측</h2>
+      </div>
+      <button id="btn-toggle-left" type="button" class="w-6 h-6 rounded-lg bg-slate-900 hover:bg-sky-500/30 text-slate-200 font-black text-xs flex items-center justify-center cursor-pointer">−</button>
+    </div>
+
+    <div id="left-panel-body" class="mt-2 space-y-2 text-xs">
+      <!-- Mode Control Strip (Start / Rush Duration) -->
+      <div class="flex items-center gap-1.5">
+        <button id="btn-session-start" type="button" class="flex-1 py-2 rounded-xl font-extrabold text-xs text-slate-950 bg-gradient-to-r from-sky-400 to-emerald-300 hover:brightness-110 transition cursor-pointer">
+          ▶ 실험 시작
+        </button>
+        <div id="rush-duration-wrap" class="hidden flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-700 text-[11px] font-bold">
+          <button id="btn-dur-15" type="button" class="px-2 py-1 rounded-lg bg-rose-500 text-white cursor-pointer">15초</button>
+          <button id="btn-dur-30" type="button" class="px-2 py-1 rounded-lg text-slate-300 hover:text-white cursor-pointer">30초</button>
+        </div>
+        <button id="btn-session-reset" type="button" class="px-2.5 py-2 rounded-xl font-bold text-xs bg-slate-900 border border-slate-700 text-slate-300 hover:text-white cursor-pointer">
+          초기화
+        </button>
+      </div>
+
+      <!-- Timer & Count Strip -->
+      <div class="grid grid-cols-2 gap-1.5">
+        <div class="rounded-xl bg-slate-950/90 border border-sky-400/30 px-2.5 py-1.5">
+          <div id="lbl-stat1-title" class="text-[10px] font-bold text-sky-300">진행 회차</div>
+          <div id="val-stat1" class="font-mono-num text-base font-black text-white">0 / 10회</div>
+        </div>
+        <div class="rounded-xl bg-slate-950/90 border border-rose-400/30 px-2.5 py-1.5">
+          <div id="lbl-stat2-title" class="text-[10px] font-bold text-rose-300">최근 반응시간</div>
+          <div id="val-stat2" class="font-mono-num text-base font-black text-white">--- ms</div>
+        </div>
+      </div>
+
+      <!-- Fist Velocity & Kinetic Energy -->
+      <div class="rounded-xl bg-slate-950/90 border border-amber-400/30 p-2 space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-bold text-amber-300">🥊 주먹 동작 속도 (v = Δs/Δt)</span>
+          <span id="val-fist-kmh" class="font-mono-num text-sm font-black text-amber-300">0.0 km/h</span>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <div class="bg-slate-900 rounded-lg px-2 py-1">
+            <div class="text-[10px] text-slate-400">순간 속력 / 최고</div>
+            <div id="val-fist-ms" class="font-mono-num text-xs font-black text-white">0.0 / 0.0 m/s</div>
+          </div>
+          <div class="bg-slate-900 rounded-lg px-2 py-1">
+            <div class="text-[10px] text-slate-400">운동에너지 (Ek)</div>
+            <div id="val-fist-ek" class="font-mono-num text-xs font-black text-cyan-300">0.0 J</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Accuracy, Frequency (Hz) & Fatigue -->
+      <div class="rounded-xl bg-slate-950/90 border border-emerald-400/30 p-2 space-y-1">
+        <div class="flex justify-between text-[11px]">
+          <span class="text-slate-300">과녁 타격 정확도:</span>
+          <span id="val-accuracy" class="font-mono-num font-black text-emerald-300">--- %</span>
+        </div>
+        <div class="flex justify-between text-[11px]">
+          <span class="text-slate-300">연타 빈도 / 누적 에너지:</span>
+          <span id="val-freq-total" class="font-mono-num font-black text-rose-300">0.0 Hz · 0 J</span>
+        </div>
+        <div class="flex justify-between text-[11px]">
+          <span class="text-slate-300">근피로도 (속도 유지율):</span>
+          <span id="val-fatigue" class="font-mono-num font-black text-amber-200">100% (최상)</span>
+        </div>
+      </div>
+
+      <!-- 2D Mini Live Waveform Mirror (Synced with 3D Wall Graph) -->
+      <div class="rounded-xl bg-slate-950/90 border border-sky-400/25 p-1.5">
+        <div class="flex justify-between text-[10px] text-sky-300 font-bold mb-1">
+          <span>📈 실시간 주먹 속력·충격량 파형</span>
+          <span id="lbl-haptic-level" class="font-mono-num text-rose-300">진동: 0%</span>
+        </div>
+        <canvas id="mini-wave-canvas" width="260" height="58" class="w-full h-[58px] rounded-lg bg-slate-900"></canvas>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Right Collapsible Panel: Biomechanics & Sensor Science Card -->
+  <aside class="fixed top-24 sm:top-16 right-2 sm:right-3 z-20 w-[250px] sm:w-[278px] lab-glass rounded-2xl p-3 pointer-events-auto hidden sm:block">
+    <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-sky-400/30">
+      <div class="flex items-center gap-1.5">
+        <span class="text-sm">🧬</span>
+        <h2 class="text-xs sm:text-sm font-extrabold text-cyan-200">신체 움직임 & 센서 과학 원리</h2>
+      </div>
+      <button id="btn-toggle-right" type="button" class="w-6 h-6 rounded-lg bg-slate-900 hover:bg-sky-500/30 text-slate-200 font-black text-xs flex items-center justify-center cursor-pointer">−</button>
+    </div>
+
+    <div id="right-panel-body" class="mt-2 space-y-2 text-[11px] text-slate-200 leading-relaxed">
+      <div class="rounded-xl bg-slate-950/90 border border-sky-400/30 p-2">
+        <div class="font-extrabold text-sky-300 mb-0.5">1. 6DoF 위치·IMU 센서 샘플링</div>
+        <p>VR 컨트롤러의 3차원 위치($x,y,z$)를 프레임 간격($\Delta t$)마다 미분하여 주먹의 순간 속력($v = \frac{\Delta s}{\Delta t}$)과 충격량을 산출합니다.</p>
+      </div>
+      <div class="rounded-xl bg-slate-950/90 border border-emerald-400/30 p-2">
+        <div class="font-extrabold text-emerald-300 mb-0.5">2. 신경계 반응 경로 & 길항 작용</div>
+        <p>과녁 색상 판별은 <strong>눈 → 대뇌 → 척수 → 운동신경</strong>을 거치는 의식적 반응이며, 펀치를 뻗을 때 <strong>상완삼두근(수축)</strong>과 <strong>상완이두근(이완)</strong>이 반대로 작용합니다.</p>
+      </div>
+      <div class="rounded-xl bg-slate-950/90 border border-rose-400/30 p-2">
+        <div class="font-extrabold text-rose-300 mb-0.5">3. 운동에너지($E_k = \frac{1}{2}mv^2$) & 햅틱</div>
+        <p>주먹 속력이 2배 빨라지면 충격 에너지는 <strong>4배</strong> 증가하며, 타격 순간 컨트롤러 햅틱 모터가 충격량에 비례해 진동합니다.</p>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Bottom Action Controls (PC / Mobile / Tablet Punch Triggers) -->
+  <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 w-[95vw] max-w-2xl flex items-center justify-center gap-2 pointer-events-auto">
+    <button id="btn-punch-left" type="button" class="flex-1 py-3.5 rounded-2xl font-black text-sm sm:text-base text-white bg-gradient-to-r from-blue-600 to-sky-500 border border-sky-300/60 shadow-xl shadow-blue-600/35 active:scale-95 transition cursor-pointer">
+      🤛 왼손 잽 [좌클릭 / A]
+    </button>
+    <button id="btn-punch-rapid" type="button" class="lab-glass border-amber-400/60 hover:border-amber-300 active:scale-95 transition rounded-2xl px-3.5 py-3.5 text-xs sm:text-sm font-extrabold text-amber-200 cursor-pointer">
+      ⚡ 양손 연타 [Space]
+    </button>
+    <button id="btn-punch-right" type="button" class="flex-1 py-3.5 rounded-2xl font-black text-sm sm:text-base text-white bg-gradient-to-r from-rose-600 to-red-500 border border-rose-300/60 shadow-xl shadow-rose-600/35 active:scale-95 transition cursor-pointer">
+      🤜 오른손 스트레이트 [우클릭 / D]
+    </button>
+  </div>
+
+  <!-- Post-Experiment Scientific Analysis Report Modal -->
+  <div id="report-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="lab-glass rounded-3xl max-w-xl w-full p-5 sm:p-6 border-2 border-sky-400 shadow-2xl text-center max-h-[92vh] overflow-y-auto slim-scroll">
+      <div class="flex justify-end">
+        <button id="btn-close-report" type="button" class="w-8 h-8 rounded-full bg-slate-900 hover:bg-rose-500 text-white border border-slate-700 font-black text-sm cursor-pointer">✕</button>
+      </div>
+      <div class="text-4xl sm:text-5xl mb-1">🏅🔬</div>
+      <span id="rep-grade" class="px-3 py-1 rounded-full text-xs font-black bg-sky-400 text-slate-950">
+        종합 등급: S (엘리트 스포츠 과학 피험자)
+      </span>
+      <h2 id="rep-title" class="text-xl sm:text-2xl font-black text-white mt-2">VR 스포츠 과학 연구소 측정 리포트</h2>
+
+      <div class="grid grid-cols-3 gap-2 my-3.5 text-xs">
+        <div class="rounded-2xl bg-slate-950/90 border border-sky-400/30 p-2.5">
+          <div id="rep-box1-lbl" class="text-slate-400">평균 반응시간</div>
+          <div id="rep-box1-val" class="font-mono-num text-base font-black text-sky-300 mt-0.5">218 ms</div>
+        </div>
+        <div class="rounded-2xl bg-slate-950/90 border border-amber-400/30 p-2.5">
+          <div id="rep-box2-lbl" class="text-slate-400">최고 / 평균 주먹속도</div>
+          <div id="rep-box2-val" class="font-mono-num text-sm font-black text-amber-300 mt-0.5">34.2 / 27.5 km/h</div>
+        </div>
+        <div class="rounded-2xl bg-slate-950/90 border border-emerald-400/30 p-2.5">
+          <div id="rep-box3-lbl" class="text-slate-400">정확도 / 연타빈도</div>
+          <div id="rep-box3-val" class="font-mono-num text-sm font-black text-emerald-300 mt-0.5">91% · 4.2 Hz</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 mb-3.5 text-xs">
+        <div class="rounded-2xl bg-slate-950/90 border border-cyan-400/30 p-2.5">
+          <div class="text-slate-400">총 타격 횟수 / 누적 에너지</div>
+          <div id="rep-box4-val" class="font-mono-num text-sm font-black text-cyan-300 mt-0.5">10회 · 164 J</div>
+        </div>
+        <div class="rounded-2xl bg-slate-950/90 border border-rose-400/30 p-2.5">
+          <div class="text-slate-400">근피로도 (전반 vs 후반 속도)</div>
+          <div id="rep-box5-val" class="font-mono-num text-sm font-black text-rose-300 mt-0.5">94% 유지 (우수)</div>
+        </div>
+      </div>
+
+      <div id="rep-science-summary" class="rounded-2xl bg-slate-950/90 border border-sky-400/35 p-3 text-left text-xs text-slate-200 leading-relaxed mb-4 space-y-1">
+        <div class="font-extrabold text-sky-300">📊 센서 데이터 및 생체역학 분석 소견</div>
+        <p>6DoF 위치 센서로 수집된 주먹 궤적과 충격 파형 분석 결과, 시각 자극 인지 후 대뇌 명령 전달 및 상완삼두근의 폭발적 신전 속도가 안정적으로 유지되었습니다.</p>
+      </div>
+
+      <button id="btn-retry-modal" type="button" class="w-full py-3 rounded-2xl font-extrabold text-sm text-slate-950 bg-gradient-to-r from-sky-400 via-cyan-300 to-emerald-300 hover:brightness-110 transition cursor-pointer">
+        🔄 다시 측정하기
+      </button>
+    </div>
+  </div>
+
+  <!-- Science & Sensor Guide Modal -->
+  <div id="guide-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="lab-glass rounded-3xl max-w-xl w-full p-5 sm:p-6 border border-sky-400/50 shadow-2xl">
+      <div class="flex items-start justify-between gap-2 mb-3">
+        <div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-500/20 text-sky-300 border border-sky-400/40">
+            중학교 3학년 과학 · 스포츠 생체역학 & 센서 공학
+          </span>
+          <h2 class="text-base sm:text-xl font-extrabold text-white mt-1">🔬 VR 스포츠 과학 연구소 체험 안내</h2>
+        </div>
+        <button id="btn-close-guide" type="button" class="w-8 h-8 rounded-full bg-slate-900 hover:bg-rose-500 text-white border border-slate-700 font-black text-sm cursor-pointer">✕</button>
+      </div>
+
+      <div class="space-y-2.5 text-xs text-slate-200 leading-relaxed mb-4">
+        <div class="rounded-2xl bg-slate-950/90 p-3 border border-sky-400/30">
+          <div class="font-extrabold text-sky-300 mb-0.5">1. VR 컨트롤러 6DoF 센서 데이터 수집 원리</div>
+          <p>Meta Quest 3 컨트롤러는 적외선 LED 추적과 내부 IMU(관성측정장치: 가속도계·자이로스코프)를 융합해 초당 수십~수백 회 위치 변화량($\Delta s$)을 측정하고, $v = \frac{\Delta s}{\Delta t}$로 주먹 동작 속도를 계산합니다.</p>
+        </div>
+        <div class="rounded-2xl bg-slate-950/90 p-3 border border-amber-400/30">
+          <div class="font-extrabold text-amber-300 mb-0.5">2. 운동에너지 ($E_k = \frac{1}{2}mv^2$) 및 컨트롤러 햅틱 진동</div>
+          <p>팔과 글러브의 유효 질량($m \approx 2.6\text{ kg}$)에 주먹 속력($v$)의 제곱을 곱해 타격 운동에너지를 구하며, 충격량이 클수록 컨트롤러 햅틱 모터의 진폭과 지속시간이 비례해 강해집니다.</p>
+        </div>
+        <div class="rounded-2xl bg-slate-950/90 p-3 border border-emerald-400/30">
+          <div class="font-extrabold text-emerald-300 mb-0.5">3. 플랫폼별 조작 방법</div>
+          <p>• <strong>Meta Quest 3:</strong> [VR 입장] 후 양손 복싱 글러브로 샌드백을 실제처럼 펀치하며, 컨트롤러 레이저와 트리거로 연구소 앞 3D 홀로그램 버튼도 직접 누를 수 있습니다.<br/>
+          • <strong>PC / 모바일:</strong> 화면 조준 후 좌클릭·A(왼손 잽), 우클릭·D(오른손 스트레이트), Q/E(어퍼컷), Space(빠른 양손 연타).</p>
+        </div>
+      </div>
+
+      <button id="btn-start-from-guide" type="button" class="w-full py-3 rounded-2xl font-extrabold text-sm text-slate-950 bg-gradient-to-r from-sky-400 to-emerald-300 cursor-pointer">
+        🥊 연구소 실험 시작하기
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * VR 스포츠 과학 연구소 (VR Sports Science Lab)
+     * - Middle School Grade 3 Science & Sports Biomechanics WebXR Experience
+     * - 6DoF Controller Velocity Tracking, Reaction Time (ms), Target Accuracy (%),
+     *   Timed Heavy-Bag Rush Frequency (Hz), Kinetic Energy (Ek = 1/2 mv^2),
+     *   Muscle Fatigue Index, and Velocity-Proportional Haptic Feedback
+     * - PC, Mobile/Tablet Touch, and Meta Quest 3 WebXR ('immersive-vr') Support
+     * ============================================================================
+     */
+    (function () {
+      'use strict';
+
+      if (typeof THREE === 'undefined') {
+        console.error('Three.js r128 failed to load.');
+        return;
+      }
+
+      // ------------------------------------------------------------------------
+      // 1. CONSTANTS & LABORATORY SIMULATION STATE
+      // ------------------------------------------------------------------------
+      const EFFECTIVE_ARM_MASS = 2.6; // kg (Effective punch mass of fist + forearm + glove)
+      const BAG_RADIUS = 0.24;
+      const BAG_HEIGHT = 1.18;
+
+      const state = {
+        mode: 'reaction',          // 'reaction' | 'rush' | 'combined'
+        phase: 'idle',             // 'idle' | 'waiting' | 'target_lit' | 'running' | 'finished'
+        seatedHeight: false,       // false: Standing (bag center Y=1.35m), true: Seated (bag center Y=1.02m)
+        soundEnabled: true,
+        inVR: false,
+        // Mode 1: Reaction & Accuracy (10 Trials)
+        trialCount: 0,
+        maxTrials: 10,
+        waitTimer: 0,
+        targetLitTimestamp: 0,
+        activeTargetHand: 'left',  // 'left' | 'right'
+        targetLocalPos: new THREE.Vector3(0, 0, BAG_RADIUS),
+        // Mode 2 & 3: Timed Rush / Combined Challenge
+        rushDuration: 15,          // 15s or 30s
+        timeLeft: 15.0,
+        combinedSubPhase: 'rush',  // Alternates 'rush' and 'target' in Mode 3
+        combinedSwitchTimer: 0,
+        // Telemetry Records
+        hits: [],                  // { hand, speedMs, speedKmh, ekJ, reactMs, accuracyPct, timestamp }
+        peakSpeedMs: 0,
+        totalEnergyJ: 0,
+        lastHapticPct: 0,
+        // Aim & Desktop Punch Animation
+        aimX: 0.0,
+        aimY: 1.35,
+        desktopPunches: {
+          left: { active: false, t: 0, uppercut: false },
+          right: { active: false, t: 0, uppercut: false }
+        },
+        // Heavy Bag Pendulum Physics (Angular displacement & angular velocity)
+        bagAngleX: 0,
+        bagAngleZ: 0,
+        bagVelX: 0,
+        bagVelZ: 0,
+        // Live Sensor Waveform Buffer (140 samples)
+        waveSamples: new Array(140).fill(0),
+        impulseSamples: new Array(140).fill(0)
+      };
+
+      // ------------------------------------------------------------------------
+      // 2. WEB AUDIO API SYNTHESIZER (LEATHER THUD, SIGNAL BEEP, BOXING BELL)
+      // ------------------------------------------------------------------------
+      class LabAudioEngine {
+        constructor() {
+          this.ctx = null;
+        }
+        unlock() {
+          if (!state.soundEnabled) return;
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) this.ctx = new AC();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+        playHeavyBagPunch(powerNorm = 0.7) {
+          if (!state.soundEnabled) return;
+          this.unlock();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const amp = Math.min(1.0, Math.max(0.25, powerNorm));
+
+          // Low leather thump
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(145 + amp * 45, now);
+          osc.frequency.exponentialRampToValueAtTime(38, now + 0.14);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.32 * amp, now + 0.008);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.17);
+
+          // Crisp leather snap noise burst
+          const len = Math.floor(this.ctx.sampleRate * 0.07);
+          const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+          const d = buf.getChannelData(0);
+          for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.35));
+          const src = this.ctx.createBufferSource();
+          src.buffer = buf;
+          const flt = this.ctx.createBiquadFilter();
+          flt.type = 'bandpass';
+          flt.frequency.value = 950 + amp * 600;
+          const ng = this.ctx.createGain();
+          ng.gain.value = 0.18 * amp;
+          src.connect(flt);
+          flt.connect(ng);
+          ng.connect(this.ctx.destination);
+          src.start(now);
+        }
+        playStimulusCue(isRightHand) {
+          if (!state.soundEnabled) return;
+          this.unlock();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(isRightHand ? 880 : 660, now);
+          g.gain.setValueAtTime(0.001, now);
+          g.gain.linearRampToValueAtTime(0.11, now + 0.01);
+          g.gain.exponentialRampToValueAtTime(0.0008, now + 0.14);
+          osc.connect(g);
+          g.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.15);
+        }
+        playBoxingBell() {
+          if (!state.soundEnabled) return;
+          this.unlock();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          [830, 1245, 1660].forEach((freq, i) => {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now);
+            g.gain.setValueAtTime(0.001, now);
+            g.gain.linearRampToValueAtTime(0.14 / (i + 1), now + 0.012);
+            g.gain.exponentialRampToValueAtTime(0.0008, now + 0.85);
+            osc.connect(g);
+            g.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.9);
+          });
+        }
+      }
+      const audio = new LabAudioEngine();
+
+      // ------------------------------------------------------------------------
+      // 3. THREE.JS SPORTS SCIENCE LABORATORY & HEAVY BAG RIG
+      // ------------------------------------------------------------------------
+      const container = document.getElementById('canvas-wrap');
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x060b16);
+      scene.fog = new THREE.FogExp2(0x060b16, 0.032);
+
+      const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.08, 120);
+      camera.position.set(0, 1.52, 1.48);
+      camera.lookAt(0, 1.35, -0.75);
+
+      const playerRig = new THREE.Group();
+      playerRig.position.set(0, 0, 0.72);
+      scene.add(playerRig);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.xr.enabled = true;
+      container.appendChild(renderer.domElement);
+
+      // High-Tech Laboratory Lighting
+      const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x0f172a, 0.95);
+      scene.add(hemiLight);
+
+      const spotLight = new THREE.SpotLight(0xffffff, 1.65, 22, Math.PI * 0.35, 0.45);
+      spotLight.position.set(0, 4.4, 1.6);
+      spotLight.target.position.set(0, 1.3, -0.75);
+      scene.add(spotLight, spotLight.target);
+
+      const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.9);
+      rimLight.position.set(-3, 2.5, -2.5);
+      scene.add(rimLight);
+
+      // Laboratory Shock-Absorbing Hex Grid Floor
+      const gridHelper = new THREE.GridHelper(16, 32, 0x0284c7, 0x1e293b);
+      scene.add(gridHelper);
+
+      const labFloor = new THREE.Mesh(
+        new THREE.CircleGeometry(8.5, 48),
+        new THREE.MeshStandardMaterial({ color: 0x0b1221, roughness: 0.75, metalness: 0.2 })
+      );
+      labFloor.rotation.x = -Math.PI * 0.5;
+      labFloor.position.y = -0.005;
+      scene.add(labFloor);
+
+      // Stance Footwork Ring on Floor
+      const stanceRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.45, 0.52, 36),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
+      );
+      stanceRing.rotation.x = -Math.PI * 0.5;
+      stanceRing.position.set(0, 0.005, 0.55);
+      scene.add(stanceRing);
+
+      // Steel Sensor Rig Frame Supporting the Heavy Bag
+      const frameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.72, roughness: 0.32 });
+      const leftPost = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.85, 0.12), frameMat);
+      leftPost.position.set(-1.05, 1.425, -0.75);
+      const rightPost = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.85, 0.12), frameMat);
+      rightPost.position.set(1.05, 1.425, -0.75);
+      const topBeam = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.14, 0.16), frameMat);
+      topBeam.position.set(0, 2.82, -0.75);
+      scene.add(leftPost, rightPost, topBeam);
+
+      // Heavy Bag Pendulum Pivot Group (Hangs from topBeam at Z = -0.75)
+      const bagPivot = new THREE.Group();
+      bagPivot.position.set(0, 2.75, -0.75);
+      scene.add(bagPivot);
+
+      // Suspension Chain & Swivel
+      const chainMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.018, 0.018, 0.65, 8),
+        new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.25 })
+      );
+      chainMesh.position.y = -0.325;
+      bagPivot.add(chainMesh);
+
+      // Heavy Bag Body with Sensor Stripe Texture
+      function createHeavyBagTexture() {
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 512;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#111827';
+        ctx.fillRect(0, 0, 512, 512);
+
+        // Sensor Grid Lines
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.24)';
+        ctx.lineWidth = 2;
+        for (let y = 32; y < 512; y += 48) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(512, y);
+          ctx.stroke();
+        }
+        // Center Red/Cyan Impact Zone Band
+        ctx.fillStyle = 'rgba(244, 63, 94, 0.25)';
+        ctx.fillRect(0, 180, 512, 150);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(4, 180, 504, 150);
+
+        ctx.fillStyle = '#e0f2fe';
+        ctx.font = 'bold 26px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('VR SPORTS SCIENCE LAB · IMPACT SENSOR', 256, 265);
+        return new THREE.CanvasTexture(c);
+      }
+
+      const bagBodyGroup = new THREE.Group();
+      bagBodyGroup.position.y = -1.38; // Center at Y = 2.75 - 1.38 = 1.37m (Standing)
+      bagPivot.add(bagBodyGroup);
+
+      const heavyBagMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(BAG_RADIUS, BAG_RADIUS, BAG_HEIGHT, 32),
+        new THREE.MeshStandardMaterial({ map: createHeavyBagTexture(), roughness: 0.42, metalness: 0.18 })
+      );
+      bagBodyGroup.add(heavyBagMesh);
+
+      const bagTopCap = new THREE.Mesh(
+        new THREE.SphereGeometry(BAG_RADIUS, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 })
+      );
+      bagTopCap.position.y = BAG_HEIGHT * 0.5;
+      bagBodyGroup.add(bagTopCap);
+
+      const bagBottomCap = new THREE.Mesh(
+        new THREE.SphereGeometry(BAG_RADIUS, 24, 12, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 })
+      );
+      bagBottomCap.position.y = -BAG_HEIGHT * 0.5;
+      bagBodyGroup.add(bagBottomCap);
+
+      // Reaction Target Bullseye Ring Mounted on Heavy Bag Surface
+      const targetMarker = new THREE.Group();
+      const targetOuter = new THREE.Mesh(
+        new THREE.RingGeometry(0.085, 0.115, 28),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+      );
+      const targetInner = new THREE.Mesh(
+        new THREE.CircleGeometry(0.042, 20),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
+      );
+      targetInner.position.z = 0.004;
+      targetMarker.add(targetOuter, targetInner);
+      targetMarker.visible = false;
+      bagBodyGroup.add(targetMarker);
+
+      // Desktop Aim Reticle on Heavy Bag
+      const aimReticle = new THREE.Mesh(
+        new THREE.RingGeometry(0.024, 0.036, 20),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
+      );
+      aimReticle.position.set(0, 1.37, -0.75 + BAG_RADIUS + 0.015);
+      scene.add(aimReticle);
+
+      // Impact Shockwave Rings & Spark Particles
+      const shockwaves = [];
+      const sparks = [];
+
+      function spawnImpactVFX(worldPos, colorHex, powerNorm) {
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(0.04, 0.075, 28),
+          new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
+        );
+        ring.position.copy(worldPos);
+        ring.lookAt(worldPos.x, worldPos.y, worldPos.z + 1);
+        ring.userData.life = 0.42;
+        ring.userData.maxScale = 2.6 + powerNorm * 3.2;
+        scene.add(ring);
+        shockwaves.push(ring);
+
+        const count = Math.floor(8 + powerNorm * 14);
+        for (let i = 0; i < count; i++) {
+          const sp = new THREE.Mesh(
+            new THREE.SphereGeometry(0.014, 6, 6),
+            new THREE.MeshBasicMaterial({ color: colorHex })
+          );
+          sp.position.copy(worldPos);
+          sp.userData.vel = new THREE.Vector3(
+            (Math.random() - 0.5) * 3.2,
+            (Math.random() - 0.2) * 3.0,
+            0.5 + Math.random() * 2.4
+          );
+          sp.userData.life = 0.35 + Math.random() * 0.2;
+          scene.add(sp);
+          sparks.push(sp);
+        }
+      }
+
+      // ------------------------------------------------------------------------
+      // 4. 3D WALL HOLOGRAM TELEMETRY DISPLAY (LIVE WAVEFORM & SCIENCE CARD)
+      // ------------------------------------------------------------------------
+      const holoCanvas = document.createElement('canvas');
+      holoCanvas.width = 1024;
+      holoCanvas.height = 512;
+      const holoCtx = holoCanvas.getContext('2d');
+      const holoTex = new THREE.CanvasTexture(holoCanvas);
+
+      const wallScreen = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.6, 1.8),
+        new THREE.MeshBasicMaterial({ map: holoTex, transparent: true, opacity: 0.94 })
+      );
+      wallScreen.position.set(0, 1.75, -2.55);
+      scene.add(wallScreen);
+
+      const wallFrame = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.PlaneGeometry(3.66, 1.86)),
+        new THREE.LineBasicMaterial({ color: 0x38bdf8 })
+      );
+      wallFrame.position.copy(wallScreen.position);
+      scene.add(wallFrame);
+
+      // 3D Interactive VR Floating Menu Panel (Clickable with Quest 3 Laser + Trigger!)
+      const vrButtons = []; // { mesh, action, baseColor }
+      const vrMenuGroup = new THREE.Group();
+      vrMenuGroup.position.set(1.42, 1.38, -0.45);
+      vrMenuGroup.rotation.y = -0.62;
+      scene.add(vrMenuGroup);
+
+      function add3DVRButton(label, yOffset, colorHex, actionFn) {
+        const c = document.createElement('canvas');
+        c.width = 360;
+        c.height = 84;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, 360, 84);
+        ctx.strokeStyle = colorHex;
+        ctx.lineWidth = 6;
+        ctx.strokeRect(4, 4, 352, 76);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 28px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(label, 180, 52);
+
+        const mesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.76, 0.18),
+          new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) })
+        );
+        mesh.position.set(0, yOffset, 0);
+        vrMenuGroup.add(mesh);
+        vrButtons.push({ mesh, action: actionFn });
+      }
+
+      add3DVRButton('▶ 실험 시작 / 재시작', 0.34, '#38bdf8', () => startExperiment());
+      add3DVRButton('⚡ 모드1: 반응속도 (10회)', 0.12, '#60a5fa', () => switchMode('reaction'));
+      add3DVRButton('🔥 모드2: 제한시간 연타', -0.10, '#f43f5e', () => switchMode('rush'));
+      add3DVRButton('↕️ 샌드백 높이 조절', -0.32, '#fbbf24', () => toggleBagHeight());
+
+      const miniCanvas = document.getElementById('mini-wave-canvas');
+      const miniCtx = miniCanvas.getContext('2d');
+
+      function drawTelemetryWaveforms() {
+        // 1. Mini 2D HUD Waveform
+        const mw = miniCanvas.width;
+        const mh = miniCanvas.height;
+        miniCtx.fillStyle = '#091122';
+        miniCtx.fillRect(0, 0, mw, mh);
+
+        miniCtx.strokeStyle = '#38bdf8';
+        miniCtx.lineWidth = 2;
+        miniCtx.beginPath();
+        const len = state.waveSamples.length;
+        for (let i = 0; i < len; i++) {
+          const x = (i / (len - 1)) * mw;
+          const vNorm = Math.min(1, state.waveSamples[i] / 14.0);
+          const y = mh - 6 - vNorm * (mh - 12);
+          if (i === 0) miniCtx.moveTo(x, y);
+          else miniCtx.lineTo(x, y);
+        }
+        miniCtx.stroke();
+
+        // Impulse spikes in rose
+        miniCtx.strokeStyle = '#fb7185';
+        miniCtx.lineWidth = 1.5;
+        for (let i = 0; i < len; i++) {
+          if (state.impulseSamples[i] > 0) {
+            const x = (i / (len - 1)) * mw;
+            const h = Math.min(mh - 6, (state.impulseSamples[i] / 250) * (mh - 8));
+            miniCtx.beginPath();
+            miniCtx.moveTo(x, mh);
+            miniCtx.lineTo(x, mh - h);
+            miniCtx.stroke();
+          }
+        }
+
+        // 2. Large 3D Laboratory Hologram Monitor
+        const ctx = holoCtx;
+        ctx.fillStyle = '#070f20';
+        ctx.fillRect(0, 0, 1024, 512);
+        ctx.strokeStyle = '#0ea5e9';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(6, 6, 1012, 500);
+
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = 'bold 26px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('VR SPORTS SCIENCE LAB  |  실시간 6DoF 센서 파형 & 생체역학 모니터', 28, 46);
+
+        // Graph Box (Left Half)
+        ctx.fillStyle = '#0b162c';
+        ctx.fillRect(28, 66, 560, 310);
+        ctx.strokeStyle = '#1e3a5f';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(28, 66, 560, 310);
+
+        // Velocity Curve
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        for (let i = 0; i < len; i++) {
+          const gx = 36 + (i / (len - 1)) * 544;
+          const vNorm = Math.min(1, state.waveSamples[i] / 14.0);
+          const gy = 366 - vNorm * 280;
+          if (i === 0) ctx.moveTo(gx, gy);
+          else ctx.lineTo(gx, gy);
+        }
+        ctx.stroke();
+
+        // Impact Impulse Spikes
+        ctx.strokeStyle = '#f43f5e';
+        ctx.lineWidth = 3;
+        for (let i = 0; i < len; i++) {
+          if (state.impulseSamples[i] > 0) {
+            const gx = 36 + (i / (len - 1)) * 544;
+            const sh = Math.min(280, (state.impulseSamples[i] / 250) * 280);
+            ctx.beginPath();
+            ctx.moveTo(gx, 368);
+            ctx.lineTo(gx, 368 - sh);
+            ctx.stroke();
+          }
+        }
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = 'bold 18px sans-serif';
+        ctx.fillText('파란선: 주먹 동작 속력 v(t) [m/s]   |   빨간 스파이크: 타격 운동에너지 Ek [J]', 34, 405);
+
+        // Right Half: Live Numeric Telemetry & Biomechanics Diagram
+        ctx.fillStyle = '#0b162c';
+        ctx.fillRect(608, 66, 388, 310);
+        ctx.strokeStyle = '#1e3a5f';
+        ctx.strokeRect(608, 66, 388, 310);
+
+        const lastHit = state.hits[state.hits.length - 1];
+        const peakKmh = (state.peakSpeedMs * 3.6).toFixed(1);
+        const lastKmh = lastHit ? lastHit.speedKmh.toFixed(1) : '0.0';
+        const lastReact = lastHit && lastHit.reactMs ? `${lastHit.reactMs} ms` : '--- ms';
+        const lastAcc = lastHit && lastHit.accuracyPct ? `${lastHit.accuracyPct}%` : '--- %';
+
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = 'bold 24px sans-serif';
+        ctx.fillText(`최근 주먹 속도: ${lastKmh} km/h`, 628, 112);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillText(`최고 주먹 속도: ${peakKmh} km/h`, 628, 154);
+        ctx.fillStyle = '#34d399';
+        ctx.fillText(`시각 반응시간: ${lastReact}`, 628, 196);
+        ctx.fillStyle = '#f472b6';
+        ctx.fillText(`과녁 정확도: ${lastAcc}`, 628, 238);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText(`총 타격수: ${state.hits.length}회 (${Math.round(state.totalEnergyJ)} J)`, 628, 280);
+
+        ctx.fillStyle = '#7dd3fc';
+        ctx.font = 'bold 18px sans-serif';
+        ctx.fillText('• 센서 원리: 6DoF 위치 샘플링 v = Δs/Δt', 628, 326);
+        ctx.fillText('• 근육 원리: 상완삼두근 수축 · 이두근 이완', 628, 356);
+
+        // Bottom Principle Strip
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(28, 424, 968, 62);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = 'bold 20px sans-serif';
+        ctx.fillText('신경 전달: 눈(자극) → 시각신경 → 대뇌(과녁 판단) → 척수 → 운동신경 → 팔 근육 수축 → 햅틱 피드백', 42, 462);
+
+        holoTex.needsUpdate = true;
+      }
+
+      // ------------------------------------------------------------------------
+      // 5. 3D BOXING GLOVES (DESKTOP & META QUEST 3 CONTROLLERS) + HAPTICS
+      // ------------------------------------------------------------------------
+      function createBoxingGloveMesh(isRight) {
+        const grp = new THREE.Group();
+        const leatherMat = new THREE.MeshStandardMaterial({
+          color: isRight ? 0xef4444 : 0x2563eb,
+          roughness: 0.35,
+          metalness: 0.15
+        });
+        const cuffMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
+
+        const fist = new THREE.Mesh(new THREE.SphereGeometry(0.088, 18, 16), leatherMat);
+        fist.scale.set(0.95, 0.88, 1.18);
+        grp.add(fist);
+
+        const thumb = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 10), leatherMat);
+        thumb.position.set(isRight ? -0.068 : 0.068, -0.015, -0.02);
+        grp.add(thumb);
+
+        const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.072, 0.09, 16), cuffMat);
+        cuff.rotation.x = Math.PI * 0.5;
+        cuff.position.z = 0.095;
+        grp.add(cuff);
+
+        return grp;
+      }
+
+      // Desktop / Mobile 3D Boxing Gloves
+      const desktopLeftGlove = createBoxingGloveMesh(false);
+      const desktopRightGlove = createBoxingGloveMesh(true);
+      scene.add(desktopLeftGlove, desktopRightGlove);
+
+      // Meta Quest 3 WebXR Controllers & Laser Pointers
+      const vrControllers = [renderer.xr.getController(0), renderer.xr.getController(1)];
+      const vrGloves = [];
+      const vrLasers = [];
+
+      vrControllers.forEach((ctrl, idx) => {
+        playerRig.add(ctrl);
+        const isRight = idx === 1;
+        const glove = createBoxingGloveMesh(isRight);
+        ctrl.add(glove);
+        vrGloves.push(glove);
+
+        const laser = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -4)]),
+          new THREE.LineBasicMaterial({ color: isRight ? 0xf87171 : 0x38bdf8, transparent: true, opacity: 0.55 })
+        );
+        ctrl.add(laser);
+        vrLasers.push(laser);
+      });
+
+      // Dual-Standard Haptic Feedback (Meta Quest 3 hapticActuators + vibrationActuator + Mobile)
+      function triggerControllerHaptics(hand, powerNorm) {
+        const intensity = Math.min(1.0, Math.max(0.25, powerNorm));
+        const durationMs = Math.round(45 + intensity * 95);
+        state.lastHapticPct = Math.round(intensity * 100);
+        document.getElementById('lbl-haptic-level').textContent = `진동: ${state.lastHapticPct}%`;
+
+        // Mobile browser vibration fallback
+        if (navigator.vibrate) {
+          try {
+            navigator.vibrate(durationMs);
+          } catch (_) {}
+        }
+
+        const session = renderer.xr.getSession();
+        if (!session) return;
+
+        session.inputSources.forEach((src, idx) => {
+          const isTarget =
+            hand === 'both' ||
+            (hand === 'left' && (src.handedness === 'left' || idx === 0)) ||
+            (hand === 'right' && (src.handedness === 'right' || idx === 1));
+          if (!isTarget || !src.gamepad) return;
+
+          if (src.gamepad.hapticActuators && src.gamepad.hapticActuators.length > 0) {
+            src.gamepad.hapticActuators[0].pulse(intensity, durationMs).catch(() => {});
+          }
+          if (src.gamepad.vibrationActuator && src.gamepad.vibrationActuator.playEffect) {
+            src.gamepad.vibrationActuator.playEffect('dual-rumble', {
+              startDelay: 0,
+              duration: durationMs,
+              weakMagnitude: intensity * 0.85,
+              strongMagnitude: intensity
+            }).catch(() => {});
+          }
+        });
+      }
+
+      // ------------------------------------------------------------------------
+      // 6. EXPERIMENT MODES, TARGET SPAWNING & PUNCH IMPACT PHYSICS
+      // ------------------------------------------------------------------------
+      function setBanner(main, sub, border = 'rgba(56, 189, 248, 0.6)') {
+        document.getElementById('banner-main').textContent = main;
+        document.getElementById('banner-sub').textContent = sub;
+        document.getElementById('banner-box').style.borderColor = border;
+      }
+
+      function spawnReactionTarget() {
+        const isRight = Math.random() < 0.5;
+        state.activeTargetHand = isRight ? 'right' : 'left';
+        const angle = (Math.random() - 0.5) * 0.95; // Front hemisphere of bag
+        const yOff = (Math.random() - 0.5) * 0.56;
+
+        state.targetLocalPos.set(
+          Math.sin(angle) * (BAG_RADIUS + 0.014),
+          yOff,
+          Math.cos(angle) * (BAG_RADIUS + 0.014)
+        );
+        targetMarker.position.copy(state.targetLocalPos);
+        targetMarker.lookAt(
+          targetMarker.position.x * 2,
+          targetMarker.position.y,
+          targetMarker.position.z * 2
+        );
+        targetMarker.children[0].material.color.setHex(isRight ? 0xf43f5e : 0x38bdf8);
+        targetMarker.visible = true;
+
+        state.targetLitTimestamp = performance.now();
+        audio.playStimulusCue(isRight);
+        setBanner(
+          isRight ? '🔴 오른손 과녁 점등! 오른손으로 가격!' : '🔵 왼손 과녁 점등! 왼손으로 가격!',
+          '과녁 중심을 빠르고 정확하게 타격하세요!',
+          isRight ? '#f43f5e' : '#38bdf8'
+        );
+      }
+
+      function startExperiment() {
+        audio.unlock();
+        state.hits = [];
+        state.peakSpeedMs = 0;
+        state.totalEnergyJ = 0;
+        state.trialCount = 0;
+        targetMarker.visible = false;
+        document.getElementById('report-modal').classList.add('hidden');
+
+        if (state.mode === 'reaction') {
+          state.phase = 'waiting';
+          state.waitTimer = 1.0 + Math.random() * 1.8;
+          setBanner('⏳ 집중하세요... 과녁 점등 대기 중 (1 / 10회)', '신호가 뜨면 해당 손(파랑=왼손, 빨강=오른손)으로 가격!', '#38bdf8');
+        } else if (state.mode === 'rush') {
+          state.phase = 'running';
+          state.timeLeft = state.rushDuration;
+          audio.playBoxingBell();
+          setBanner(`🔥 ${state.rushDuration}초 샌드백 연타 챌린지 시작!`, '제한시간 안에 최대한 빠르고 많이 샌드백을 두드리세요!', '#f43f5e');
+        } else {
+          state.phase = 'running';
+          state.timeLeft = 30.0;
+          state.combinedSubPhase = 'rush';
+          state.combinedSwitchTimer = 6.0;
+          audio.playBoxingBell();
+          setBanner('🔬 종합 스포츠 과학 분석 (30초) 시작!', '연타 구간과 반응속도 과녁 구간이 번갈아 진행됩니다!', '#34d399');
+        }
+        updateHUDMetrics();
+      }
+
+      function registerPunchImpact(hand, speedMs, hitWorldPos) {
+        const clampedSpeed = Math.max(3.2, Math.min(16.5, speedMs));
+        const speedKmh = clampedSpeed * 3.6;
+        const ekJ = 0.5 * EFFECTIVE_ARM_MASS * clampedSpeed * clampedSpeed;
+        const powerNorm = Math.min(1.0, (clampedSpeed - 3.0) / 10.5);
+
+        state.peakSpeedMs = Math.max(state.peakSpeedMs, clampedSpeed);
+        state.totalEnergyJ += ekJ;
+
+        // Heavy bag pendulum impulse
+        const dirX = hitWorldPos.x * 1.4 + (hand === 'left' ? 0.35 : -0.35);
+        state.bagVelX -= (1.4 + powerNorm * 2.4);
+        state.bagVelZ += dirX * (0.9 + powerNorm * 1.4);
+
+        // Waveform impulse spike
+        state.impulseSamples[state.impulseSamples.length - 1] = ekJ;
+
+        // Audio & Velocity-Proportional Controller Haptic Vibration
+        audio.playHeavyBagPunch(powerNorm);
+        triggerControllerHaptics(hand, powerNorm);
+        spawnImpactVFX(hitWorldPos, hand === 'right' ? 0xf43f5e : 0x38bdf8, powerNorm);
+
+        let reactMs = null;
+        let accuracyPct = null;
+
+        // Evaluate Target Hit in Reaction Mode or Combined Target Phase
+        const targetActive =
+          (state.mode === 'reaction' && state.phase === 'target_lit') ||
+          (state.mode === 'combined' && state.phase === 'running' && targetMarker.visible);
+
+        if (targetActive) {
+          reactMs = Math.max(110, Math.round(performance.now() - state.targetLitTimestamp));
+          const targetWorld = new THREE.Vector3();
+          targetMarker.getWorldPosition(targetWorld);
+          const distErr = hitWorldPos.distanceTo(targetWorld);
+          const handBonus = hand === state.activeTargetHand ? 1.0 : 0.65;
+          accuracyPct = Math.round(Math.max(25, Math.min(100, (1 - distErr / 0.48) * 100 * handBonus)));
+
+          targetMarker.visible = false;
+          state.trialCount++;
+
+          if (state.mode === 'reaction') {
+            if (state.trialCount >= state.maxTrials) {
+              state.hits.push({ hand, speedMs: clampedSpeed, speedKmh, ekJ, reactMs, accuracyPct, timestamp: performance.now() });
+              updateHUDMetrics();
+              finishExperiment();
+              return;
+            } else {
+              state.phase = 'waiting';
+              state.waitTimer = 1.0 + Math.random() * 1.8;
+              setBanner(
+                `✅ ${state.trialCount}/10회 측정: ${reactMs}ms · 정확도 ${accuracyPct}% (${speedKmh.toFixed(1)} km/h)`,
+                '다음 과녁 신호를 기다리세요...',
+                '#34d399'
+              );
+            }
+          } else if (state.mode === 'combined') {
+            state.combinedSubPhase = 'rush';
+            state.combinedSwitchTimer = 5.5;
+            setBanner(`⚡ 과녁 명중 (${reactMs}ms · ${accuracyPct}%)! 다시 폭풍 연타 구간!`, '양손으로 빠르게 샌드백을 두드리세요!', '#f43f5e');
+          }
+        }
+
+        state.hits.push({
+          hand,
+          speedMs: clampedSpeed,
+          speedKmh,
+          ekJ,
+          reactMs,
+          accuracyPct,
+          timestamp: performance.now()
+        });
+        updateHUDMetrics();
+      }
+
+      function updateHUDMetrics() {
+        const n = state.hits.length;
+        const last = n > 0 ? state.hits[n - 1] : null;
+
+        if (state.mode === 'reaction') {
+          document.getElementById('lbl-stat1-title').textContent = '진행 회차';
+          document.getElementById('val-stat1').textContent = `${state.trialCount} / ${state.maxTrials}회`;
+          document.getElementById('lbl-stat2-title').textContent = '최근 반응시간';
+          document.getElementById('val-stat2').textContent = last && last.reactMs ? `${last.reactMs} ms` : '--- ms';
+        } else {
+          document.getElementById('lbl-stat1-title').textContent = '누적 타격 수';
+          document.getElementById('val-stat1').textContent = `${n} 회`;
+          document.getElementById('lbl-stat2-title').textContent = '남은 시간';
+          document.getElementById('val-stat2').textContent = `${Math.max(0, state.timeLeft).toFixed(1)} s`;
+        }
+
+        document.getElementById('val-fist-kmh').textContent = last ? `${last.speedKmh.toFixed(1)} km/h` : '0.0 km/h';
+        document.getElementById('val-fist-ms').textContent = `${last ? last.speedMs.toFixed(1) : '0.0'} / ${state.peakSpeedMs.toFixed(1)} m/s`;
+        document.getElementById('val-fist-ek').textContent = last ? `${last.ekJ.toFixed(1)} J` : '0.0 J';
+
+        const accList = state.hits.map((h) => h.accuracyPct).filter((v) => typeof v === 'number');
+        const avgAcc = accList.length > 0 ? Math.round(accList.reduce((a, b) => a + b, 0) / accList.length) : null;
+        document.getElementById('val-accuracy').textContent = avgAcc !== null ? `${avgAcc} %` : '--- %';
+
+        const elapsedSec = state.mode === 'reaction'
+          ? Math.max(1, state.trialCount * 2.2)
+          : Math.max(0.5, (state.mode === 'rush' ? state.rushDuration : 30) - state.timeLeft);
+        const hz = (n / elapsedSec).toFixed(1);
+        document.getElementById('val-freq-total').textContent = `${hz} Hz · ${Math.round(state.totalEnergyJ)} J`;
+
+        // Muscle Fatigue Index (First half vs second half punch velocity retention)
+        let retention = 100;
+        if (n >= 6) {
+          const half = Math.floor(n / 2);
+          const firstAvg = state.hits.slice(0, half).reduce((a, b) => a + b.speedMs, 0) / half;
+          const secondAvg = state.hits.slice(half).reduce((a, b) => a + b.speedMs, 0) / (n - half);
+          retention = Math.round(Math.min(105, Math.max(55, (secondAvg / firstAvg) * 100)));
+        }
+        document.getElementById('val-fatigue').textContent =
+          retention >= 92 ? `${retention}% (근지구력 최상)` : retention >= 80 ? `${retention}% (안정적 유지)` : `${retention}% (근피로 누적)`;
+      }
+
+      function finishExperiment() {
+        state.phase = 'finished';
+        targetMarker.visible = false;
+        audio.playBoxingBell();
+        triggerControllerHaptics('both', 0.9);
+
+        const n = state.hits.length;
+        const avgSpeedKmh = n > 0 ? (state.hits.reduce((a, b) => a + b.speedKmh, 0) / n).toFixed(1) : '0.0';
+        const peakSpeedKmh = (state.peakSpeedMs * 3.6).toFixed(1);
+
+        const reactList = state.hits.map((h) => h.reactMs).filter((v) => typeof v === 'number');
+        const avgReact = reactList.length > 0 ? Math.round(reactList.reduce((a, b) => a + b, 0) / reactList.length) : null;
+
+        const accList = state.hits.map((h) => h.accuracyPct).filter((v) => typeof v === 'number');
+        const avgAcc = accList.length > 0 ? Math.round(accList.reduce((a, b) => a + b, 0) / accList.length) : 88;
+
+        const totalDur = state.mode === 'rush' ? state.rushDuration : 30;
+        const hz = (n / totalDur).toFixed(2);
+
+        let grade = 'B (표준 스포츠 과학 피험자)';
+        if ((avgReact && avgReact < 225 && avgAcc >= 85) || Number(hz) >= 4.5) {
+          grade = 'S+ (엘리트 복싱 국가대표급 신경·근력 반응!)';
+        } else if ((avgReact && avgReact < 260) || Number(hz) >= 3.4) {
+          grade = 'S (우수한 동작 속도와 반응 신경)';
+        } else if (n >= 5) {
+          grade = 'A (안정적인 센서 측정 완료)';
+        }
+
+        document.getElementById('rep-grade').textContent = `종합 등급: ${grade}`;
+        document.getElementById('rep-box1-val').textContent = avgReact ? `${avgReact} ms` : `${n}회 연타`;
+        document.getElementById('rep-box2-val').textContent = `${peakSpeedKmh} / ${avgSpeedKmh} km/h`;
+        document.getElementById('rep-box3-val').textContent = `${avgAcc}% · ${hz} Hz`;
+        document.getElementById('rep-box4-val').textContent = `${n}회 · ${Math.round(state.totalEnergyJ)} J`;
+        document.getElementById('rep-box5-val').textContent = document.getElementById('val-fatigue').textContent;
+        document.getElementById('report-modal').classList.remove('hidden');
+      }
+
+      // ------------------------------------------------------------------------
+      // 7. MODE SWITCHING, BAG HEIGHT & MULTI-PLATFORM INPUT CONTROLS
+      // ------------------------------------------------------------------------
+      function switchMode(newMode) {
+        state.mode = newMode;
+        state.phase = 'idle';
+        targetMarker.visible = false;
+
+        const map = {
+          reaction: 'mode-btn-reaction',
+          rush: 'mode-btn-rush',
+          combined: 'mode-btn-综合'
+        };
+        Object.entries(map).forEach(([k, id]) => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.className = k === newMode
+            ? 'px-2.5 py-1 rounded-xl bg-sky-500 text-slate-950 transition cursor-pointer'
+            : 'px-2.5 py-1 rounded-xl bg-slate-900/90 text-slate-200 hover:bg-slate-800 transition cursor-pointer';
+        });
+
+        document.getElementById('rush-duration-wrap').classList.toggle('hidden', newMode !== 'rush');
+        updateHUDMetrics();
+
+        if (newMode === 'reaction') {
+          setBanner('⚡ 모드 1: 반응속도 & 정확도 측정 준비', '[실험 시작] 버튼을 누르면 10회 과녁 반응 실험이 시작됩니다!');
+        } else if (newMode === 'rush') {
+          setBanner(`🔥 모드 2: 제한시간(${state.rushDuration}초) 샌드백 연타 준비`, '제한시간 안에 주먹으로 샌드백을 최대한 많이 가격하세요!');
+        } else {
+          setBanner('🔬 모드 3: 종합 스포츠 과학 정밀 분석 (30초) 준비', '폭풍 연타와 반응속도 과녁 타격을 결합하여 생체역학 리포트를 생성합니다!');
+        }
+      }
+
+      function toggleBagHeight() {
+        state.seatedHeight = !state.seatedHeight;
+        bagBodyGroup.position.y = state.seatedHeight ? -1.72 : -1.38;
+        document.getElementById('btn-bag-height').textContent = state.seatedHeight ? '↕️ 높이: 앉아서 체험' : '↕️ 높이: 서서 체험';
+      }
+
+      function triggerDesktopPunch(hand, uppercut = false) {
+        audio.unlock();
+        if (state.phase === 'idle') {
+          startExperiment();
+        }
+        const p = state.desktopPunches[hand];
+        if (p.active && p.t < 0.09) return; // Prevent unrealistic zero-ms double fire
+        p.active = true;
+        p.t = 0;
+        p.uppercut = uppercut;
+
+        const simSpeedMs = (uppercut ? 9.6 : 8.2) + Math.random() * 3.4;
+        const hitPos = new THREE.Vector3(
+          state.aimX + (hand === 'left' ? -0.04 : 0.04),
+          state.aimY + (uppercut ? 0.06 : 0),
+          -0.75 + BAG_RADIUS
+        );
+        registerPunchImpact(hand, simSpeedMs, hitPos);
+      }
+
+      document.getElementById('mode-btn-reaction').addEventListener('click', () => switchMode('reaction'));
+      document.getElementById('mode-btn-rush').addEventListener('click', () => switchMode('rush'));
+      document.getElementById('mode-btn-综合').addEventListener('click', () => switchMode('combined'));
+      document.getElementById('btn-session-start').addEventListener('click', startExperiment);
+      document.getElementById('btn-session-reset').addEventListener('click', () => switchMode(state.mode));
+      document.getElementById('btn-bag-height').addEventListener('click', toggleBagHeight);
+
+      document.getElementById('btn-dur-15').addEventListener('click', () => {
+        state.rushDuration = 15;
+        document.getElementById('btn-dur-15').className = 'px-2 py-1 rounded-lg bg-rose-500 text-white cursor-pointer';
+        document.getElementById('btn-dur-30').className = 'px-2 py-1 rounded-lg text-slate-300 hover:text-white cursor-pointer';
+        switchMode('rush');
+      });
+      document.getElementById('btn-dur-30').addEventListener('click', () => {
+        state.rushDuration = 30;
+        document.getElementById('btn-dur-30').className = 'px-2 py-1 rounded-lg bg-rose-500 text-white cursor-pointer';
+        document.getElementById('btn-dur-15').className = 'px-2 py-1 rounded-lg text-slate-300 hover:text-white cursor-pointer';
+        switchMode('rush');
+      });
+
+      document.getElementById('btn-haptic-test').addEventListener('click', () => {
+        audio.unlock();
+        audio.playHeavyBagPunch(0.95);
+        triggerControllerHaptics('both', 1.0);
+        setBanner('📳 컨트롤러 / 기기 햅틱 진동 테스트 완료!', 'Meta Quest 3 양손 컨트롤러 및 모바일 진동 모터가 작동했습니다.', '#fb7185');
+      });
+
+      document.getElementById('btn-punch-left').addEventListener('click', () => triggerDesktopPunch('left', false));
+      document.getElementById('btn-punch-right').addEventListener('click', () => triggerDesktopPunch('right', false));
+      let rapidToggle = false;
+      document.getElementById('btn-punch-rapid').addEventListener('click', () => {
+        rapidToggle = !rapidToggle;
+        triggerDesktopPunch(rapidToggle ? 'right' : 'left', false);
+      });
+
+      document.getElementById('btn-sound').addEventListener('click', (e) => {
+        state.soundEnabled = !state.soundEnabled;
+        if (state.soundEnabled) audio.unlock();
+        e.currentTarget.textContent = state.soundEnabled ? '🔊' : '🔇';
+      });
+      document.getElementById('btn-guide').addEventListener('click', () => {
+        document.getElementById('guide-modal').classList.remove('hidden');
+      });
+      document.getElementById('btn-close-guide').addEventListener('click', () => {
+        document.getElementById('guide-modal').classList.add('hidden');
+      });
+      document.getElementById('btn-start-from-guide').addEventListener('click', () => {
+        audio.unlock();
+        document.getElementById('guide-modal').classList.add('hidden');
+      });
+      document.getElementById('btn-close-report').addEventListener('click', () => {
+        document.getElementById('report-modal').classList.add('hidden');
+      });
+      document.getElementById('btn-retry-modal').addEventListener('click', startExperiment);
+
+      function bindCollapse(btnId, bodyId) {
+        const btn = document.getElementById(btnId);
+        const body = document.getElementById(bodyId);
+        if (!btn || !body) return;
+        btn.addEventListener('click', () => {
+          const hid = body.classList.toggle('hidden');
+          btn.textContent = hid ? '+' : '−';
+        });
+      }
+      bindCollapse('btn-toggle-left', 'left-panel-body');
+      bindCollapse('btn-toggle-right', 'right-panel-body');
+
+      // Pointer Aiming & Mouse Clicks
+      function updateAim(clientX, clientY) {
+        const nx = (clientX / window.innerWidth) * 2 - 1;
+        const ny = -(clientY / window.innerHeight) * 2 + 1;
+        const baseBagY = state.seatedHeight ? 1.03 : 1.37;
+        state.aimX = THREE.MathUtils.clamp(nx * 0.28, -0.21, 0.21);
+        state.aimY = THREE.MathUtils.clamp(baseBagY + ny * 0.52, baseBagY - 0.45, baseBagY + 0.45);
+        aimReticle.position.set(state.aimX, state.aimY, -0.75 + BAG_RADIUS + 0.015);
+      }
+
+      window.addEventListener('pointermove', (e) => {
+        if (!state.inVR) updateAim(e.clientX, e.clientY);
+      });
+
+      renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+      renderer.domElement.addEventListener('pointerdown', (e) => {
+        if (state.inVR) return;
+        updateAim(e.clientX, e.clientY);
+        if (e.button === 2) triggerDesktopPunch('right', false);
+        else triggerDesktopPunch('left', false);
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'KeyA' || e.code === 'ArrowLeft') triggerDesktopPunch('left', false);
+        else if (e.code === 'KeyD' || e.code === 'ArrowRight') triggerDesktopPunch('right', false);
+        else if (e.code === 'KeyQ') triggerDesktopPunch('left', true);
+        else if (e.code === 'KeyE') triggerDesktopPunch('right', true);
+        else if (e.code === 'Space') {
+          e.preventDefault();
+          rapidToggle = !rapidToggle;
+          triggerDesktopPunch(rapidToggle ? 'right' : 'left', false);
+        }
+      });
+
+      // ------------------------------------------------------------------------
+      // 8. META QUEST 3 WEBXR ENTRY, 6DoF FIST COLLISION & 3D LASER MENU CLICK
+      // ------------------------------------------------------------------------
+      document.getElementById('btn-vr').addEventListener('click', async () => {
+        audio.unlock();
+        if (!navigator.xr) return;
+        try {
+          if (state.inVR) {
+            const s = renderer.xr.getSession();
+            if (s) await s.end();
+            return;
+          }
+          const ok = await navigator.xr.isSessionSupported('immersive-vr');
+          if (!ok) return;
+          const session = await navigator.xr.requestSession('immersive-vr', {
+            optionalFeatures: ['local-floor', 'bounded-floor']
+          });
+          renderer.xr.setSession(session);
+        } catch (err) {
+          console.warn('WebXR unavailable:', err);
+        }
+      });
+
+      renderer.xr.addEventListener('sessionstart', () => {
+        state.inVR = true;
+        desktopLeftGlove.visible = false;
+        desktopRightGlove.visible = false;
+        vrGloves.forEach((g) => (g.visible = true));
+        document.getElementById('lbl-vr').textContent = 'VR 종료';
+      });
+      renderer.xr.addEventListener('sessionend', () => {
+        state.inVR = false;
+        desktopLeftGlove.visible = true;
+        desktopRightGlove.visible = true;
+        vrGloves.forEach((g) => (g.visible = false));
+        document.getElementById('lbl-vr').textContent = 'VR 입장 (Quest 3)';
+      });
+
+      const prevCtrlPos = [new THREE.Vector3(), new THREE.Vector3()];
+      const currCtrlPos = [new THREE.Vector3(), new THREE.Vector3()];
+      const vrCooldown = [0, 0];
+      const vrPrevTrig = [false, false];
+      const vrRaycaster = new THREE.Raycaster();
+      const _tempMat = new THREE.Matrix4();
+      const _bagWorldCenter = new THREE.Vector3();
+
+      function updateVRControllers(dt) {
+        const session = renderer.xr.getSession();
+        if (!session) return;
+
+        bagBodyGroup.getWorldPosition(_bagWorldCenter);
+        let maxCurrentVrSpeed = 0;
+
+        session.inputSources.forEach((src, idx) => {
+          if (idx > 1) return;
+          const ctrl = vrControllers[idx];
+          ctrl.getWorldPosition(currCtrlPos[idx]);
+
+          let speedMs = 0;
+          if (dt > 0.0001) {
+            speedMs = currCtrlPos[idx].distanceTo(prevCtrlPos[idx]) / dt;
+          }
+          prevCtrlPos[idx].copy(currCtrlPos[idx]);
+          maxCurrentVrSpeed = Math.max(maxCurrentVrSpeed, speedMs);
+
+          if (vrCooldown[idx] > 0) vrCooldown[idx] -= dt;
+
+          // Physical 6DoF Boxing Glove Penetration into Heavy Bag Cylinder
+          const dx = currCtrlPos[idx].x - _bagWorldCenter.x;
+          const dz = currCtrlPos[idx].z - _bagWorldCenter.z;
+          const radialHoriz = Math.hypot(dx, dz);
+          const dy = Math.abs(currCtrlPos[idx].y - _bagWorldCenter.y);
+
+          if (
+            radialHoriz <= BAG_RADIUS + 0.095 &&
+            dy <= BAG_HEIGHT * 0.55 &&
+            speedMs > 2.2 &&
+            vrCooldown[idx] <= 0
+          ) {
+            vrCooldown[idx] = 0.16;
+            const handName = src.handedness === 'left' || idx === 0 ? 'left' : 'right';
+            if (state.phase === 'idle') startExperiment();
+            registerPunchImpact(handName, speedMs, currCtrlPos[idx].clone());
+          }
+
+          // Laser Pointer Trigger Click for 3D VR Menu Buttons
+          const trigPressed = Boolean(src.gamepad && src.gamepad.buttons[0] && src.gamepad.buttons[0].pressed);
+          if (trigPressed && !vrPrevTrig[idx]) {
+            _tempMat.identity().extractRotation(ctrl.matrixWorld);
+            vrRaycaster.ray.origin.setFromMatrixPosition(ctrl.matrixWorld);
+            vrRaycaster.ray.direction.set(0, 0, -1).applyMatrix4(_tempMat);
+            const hits = vrRaycaster.intersectObjects(vrButtons.map((b) => b.mesh));
+            if (hits.length > 0) {
+              const found = vrButtons.find((b) => b.mesh === hits[0].object);
+              if (found) found.action();
+            }
+          }
+          vrPrevTrig[idx] = trigPressed;
+        });
+
+        state.waveSamples.push(maxCurrentVrSpeed);
+        state.waveSamples.shift();
+        state.impulseSamples.push(0);
+        state.impulseSamples.shift();
+      }
+
+      // ------------------------------------------------------------------------
+      // 9. MAIN SIMULATION LOOP
+      // ------------------------------------------------------------------------
+      const clock = new THREE.Clock();
+      let waveDrawAccum = 0;
+
+      function animate() {
+        const dt = Math.min(clock.getDelta(), 0.05);
+        const elapsed = clock.getElapsedTime();
+
+        // 1. Update VR or Desktop Gloves & 6DoF Speed Stream
+        if (state.inVR) {
+          updateVRControllers(dt);
+        } else {
+          let desktopMaxSpeed = 0;
+          ['left', 'right'].forEach((hand) => {
+            const p = state.desktopPunches[hand];
+            const glove = hand === 'left' ? desktopLeftGlove : desktopRightGlove;
+            const baseX = hand === 'left' ? -0.26 : 0.26;
+            const baseY = state.seatedHeight ? 0.96 : 1.28;
+            const baseZ = 0.35;
+
+            if (p.active) {
+              p.t += dt;
+              const u = Math.min(1.0, p.t / 0.22);
+              const ext = Math.sin(u * Math.PI);
+              desktopMaxSpeed = Math.max(desktopMaxSpeed, ext * 11.5);
+              glove.position.set(
+                THREE.MathUtils.lerp(baseX, state.aimX, ext),
+                THREE.MathUtils.lerp(baseY, state.aimY, ext) + (p.uppercut ? ext * 0.14 : 0),
+                THREE.MathUtils.lerp(baseZ, -0.75 + BAG_RADIUS + 0.04, ext)
+              );
+              if (u >= 1.0) p.active = false;
+            } else {
+              glove.position.set(
+                baseX + Math.sin(elapsed * 3.5) * 0.015,
+                baseY + Math.cos(elapsed * 4.2) * 0.015,
+                baseZ
+              );
+            }
+          });
+
+          state.waveSamples.push(desktopMaxSpeed);
+          state.waveSamples.shift();
+          state.impulseSamples.push(0);
+          state.impulseSamples.shift();
+        }
+
+        // 2. Heavy Bag Damped Pendulum Physics
+        const springK = 18.0;
+        const damping = 4.6;
+        const accX = -springK * state.bagAngleX - damping * state.bagVelX;
+        const accZ = -springK * state.bagAngleZ - damping * state.bagVelZ;
+        state.bagVelX += accX * dt;
+        state.bagVelZ += accZ * dt;
+        state.bagAngleX += state.bagVelX * dt;
+        state.bagAngleZ += state.bagVelZ * dt;
+        bagPivot.rotation.set(state.bagAngleX, 0, state.bagAngleZ);
+
+        // 3. Mode Timers & Target Spawning
+        if (state.mode === 'reaction' && state.phase === 'waiting') {
+          state.waitTimer -= dt;
+          if (state.waitTimer <= 0) {
+            state.phase = 'target_lit';
+            spawnReactionTarget();
+          }
+        } else if ((state.mode === 'rush' || state.mode === 'combined') && state.phase === 'running') {
+          state.timeLeft -= dt;
+          if (state.mode === 'combined') {
+            state.combinedSwitchTimer -= dt;
+            if (state.combinedSwitchTimer <= 0) {
+              if (state.combinedSubPhase === 'rush') {
+                state.combinedSubPhase = 'target';
+                state.combinedSwitchTimer = 4.5;
+                spawnReactionTarget();
+              } else {
+                state.combinedSubPhase = 'rush';
+                state.combinedSwitchTimer = 5.5;
+                targetMarker.visible = false;
+                setBanner('🔥 폭풍 연타 구간! 양손으로 최대한 많이 가격하세요!', '남은 시간 동안 연타 빈도(Hz)를 끌어올리세요!', '#f43f5e');
+              }
+            }
+          }
+          updateHUDMetrics();
+          if (state.timeLeft <= 0) {
+            state.timeLeft = 0;
+            finishExperiment();
+          }
+        }
+
+        // 4. Impact Shockwaves & Spark Particles
+        for (let i = shockwaves.length - 1; i >= 0; i--) {
+          const sw = shockwaves[i];
+          sw.userData.life -= dt;
+          const p = 1 - sw.userData.life / 0.42;
+          sw.scale.setScalar(1 + p * sw.userData.maxScale);
+          sw.material.opacity = Math.max(0, 1 - p);
+          if (sw.userData.life <= 0) {
+            scene.remove(sw);
+            shockwaves.splice(i, 1);
+          }
+        }
+
+        for (let i = sparks.length - 1; i >= 0; i--) {
+          const sp = sparks[i];
+          sp.userData.life -= dt;
+          sp.userData.vel.y -= 9.8 * dt;
+          sp.position.addScaledVector(sp.userData.vel, dt);
+          if (sp.userData.life <= 0) {
+            scene.remove(sp);
+            sparks.splice(i, 1);
+          }
+        }
+
+        // 5. Refresh 2D & 3D Hologram Telemetry Graph (~25fps)
+        waveDrawAccum += dt;
+        if (waveDrawAccum >= 0.04) {
+          waveDrawAccum = 0;
+          drawTelemetryWaveforms();
+        }
+
+        renderer.render(scene, camera);
+      }
+
+      window.addEventListener('resize', () => {
+        if (renderer.xr.isPresenting) return;
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      window.addEventListener('load', () => {
+        vrGloves.forEach((g) => (g.visible = false));
+        switchMode('reaction');
+        drawTelemetryWaveforms();
+        renderer.setAnimationLoop(animate);
+      });
+    })();
+  </script>
+</body>
+</html>
